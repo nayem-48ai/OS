@@ -91,11 +91,22 @@ JSON_DATA='{
   "provider": {
     "google": {
       "models": {
-        "antigravity-gemini-3-pro": { "name": "Gemini 3 Pro (Antigravity)", "limit": { "context": 1048576, "output": 65535 }, "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }, "variants": { "low": { "thinkingLevel": "low" }, "high": { "thinkingLevel": "high" } } },
-        "antigravity-gemini-3.1-pro": { "name": "Gemini 3.1 Pro (Antigravity)", "limit": { "context": 1048576, "output": 65535 }, "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }, "variants": { "low": { "thinkingLevel": "low" }, "high": { "thinkingLevel": "high" } } },
-        "antigravity-gemini-3-flash": { "name": "Gemini 3 Flash (Antigravity)", "limit": { "context": 1048576, "output": 65536 }, "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }, "variants": { "minimal": { "thinkingLevel": "minimal" }, "low": { "thinkingLevel": "low" }, "medium": { "thinkingLevel": "medium" }, "high": { "thinkingLevel": "high" } } },
-        "antigravity-claude-sonnet-4-6": { "name": "Claude Sonnet 4.6 (Antigravity)", "limit": { "context": 200000, "output": 64000 }, "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] } },
-        "antigravity-claude-opus-4-6-thinking": { "name": "Claude Opus 4.6 Thinking (Antigravity)", "limit": { "context": 200000, "output": 64000 }, "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }, "variants": { "low": { "thinkingConfig": { "thinkingBudget": 8192 } }, "max": { "thinkingConfig": { "thinkingBudget": 32768 } } } }
+        "antigravity-gemini-3-pro": {"name": "Gemini 3 Pro (Antigravity)", "limit": {"context": 1048576, "output": 65535}, "modalities": {"input": ["text", "image", "pdf"], "output": ["text"]}, "variants": {"low": {"thinkingLevel": "low"}, "high": {"thinkingLevel": "high"}}},
+        "antigravity-gemini-3.1-pro": {"name": "Gemini 3.1 Pro (Antigravity)", "limit": {"context": 1048576, "output": 65535}, "modalities": {"input": ["text", "image", "pdf"], "output": ["text"]}, "variants": {"low": {"thinkingLevel": "low"}, "high": {"thinkingLevel": "high"}}},
+        "antigravity-gemini-3-flash": {"name": "Gemini 3 Flash (Antigravity)", "limit": {"context": 1048576, "output": 65536}, "modalities": {"input": ["text", "image", "pdf"], "output": ["text"]}, "variants": {"minimal": {"thinkingLevel": "minimal"}, "low": {"thinkingLevel": "low"}, "medium": {"thinkingLevel": "medium"}, "high": {"thinkingLevel": "high"}}},
+        "antigravity-gemini-3.5-flash-lite": {"name": "Gemini 3.5 Flash Lite (Antigravity)", "limit": {"context": 1048576, "output": 65535}},
+        "antigravity-gemini-4-hydrogen-high": {"name": "Gemini Hydrogen (High) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-4-hydrogen-low": {"name": "Gemini Hydrogen (Low) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-4-hydrogen-medium": {"name": "Gemini Hydrogen (Medium) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-4-hydrogen-tiered-high": {"name": "Gemini Hydrogen (High) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-4-hydrogen-tiered-xhigh": {"name": "Gemini Hydrogen (XHigh) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-4-hydrogen-xhigh": {"name": "Gemini Hydrogen (XHigh) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-helium-high": {"name": "Gemini Helium (High) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-helium-low": {"name": "Gemini Helium (Low) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-helium-medium": {"name": "Gemini Helium (Medium) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-helium-tiered-high": {"name": "Gemini Helium (High) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-helium-tiered-xhigh": {"name": "Gemini Helium (XHigh) (Antigravity)", "limit": {"context": 1048576, "output": 262144}},
+        "antigravity-gemini-helium-xhigh": {"name": "Gemini Helium (XHigh) (Antigravity)", "limit": {"context": 1048576, "output": 262144}}
       }
     }
   }
@@ -130,3 +141,54 @@ echo -e "${BLUE}[!] Please be patient. This may take a while as we finalize auth
 sleep 1.5
 
 proot-distro login ubuntu -- opencode auth login
+
+
+# ৫. Antigravity Auth Plugin Fix + Live Model Refresh
+echo -e "${YELLOW}${BOLD}➔ Applying Antigravity auth fix & refreshing live models...${NC}\n"
+
+cat > ~/ubuntu-fs/root/patch-antigravity.sh <<'PATCH_EOF'
+#!/usr/bin/env bash
+set -e
+export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+export PATH="$BUN_INSTALL/bin:$PATH"
+
+# Fix antigravity.accounts/list 500 ("Expected JSON value at [\"output\"]") caused
+# by undefined resetTime / updatedAt / quota keys returned by the plugin.
+find "$HOME/.cache/opencode/npm" -type f -name 'account-management.js' \
+  -path '*/opencode-antigravity-auth/dist/src/plugin/*' | while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  [ -e "$f.bak-antigravity" ] || cp -p "$f" "$f.bak-antigravity"
+  FILE="$f" bun - <<'BUN_EOF'
+const fs = require("node:fs");
+const file = process.env.FILE;
+let s = fs.readFileSync(file, "utf8");
+const oldQuota = `quota = { remainingFraction, resetTime: typeof resetTime === "string" ? resetTime : undefined, updatedAt: account.cachedQuotaUpdatedAt };`;
+const newQuota = `quota = { remainingFraction, ...(typeof resetTime === "string" ? { resetTime } : {}), ...(typeof account.cachedQuotaUpdatedAt === "number" ? { updatedAt: account.cachedQuotaUpdatedAt } : {}) };`;
+const oldList = `quota: summarizeCachedQuota(account),`;
+const newList = `...(summarizeCachedQuota(account) ? { quota: summarizeCachedQuota(account) } : {}),`;
+if (!s.includes(oldQuota) || !s.includes(oldList)) {
+  console.log("already patched", file);
+  process.exit(0);
+}
+s = s.replace(oldQuota, newQuota).replace(oldList, newList);
+fs.writeFileSync(file, s);
+console.log("patched", file);
+BUN_EOF
+done
+
+# Reload the patched plugin
+opencode service restart >/dev/null 2>&1 || true
+
+# Refresh all available models from the connected Google (Antigravity) accounts
+URL=$(opencode service status 2>/dev/null | head -1)
+PW=$(bun -e 'const s=JSON.parse(require("node:fs").readFileSync(process.env.HOME+"/.config/opencode/service.json","utf8"));console.log(s.password??"")' 2>/dev/null || true)
+if [ -n "$URL" ] && [ -n "$PW" ]; then
+  AUTH=$(PW="$PW" bun -e 'console.log(Buffer.from("opencode:"+process.env.PW).toString("base64"))')
+  curl -fsS --max-time 120 -X POST "$URL/api/rpc/antigravity.accounts/models" \
+    -H "Authorization: Basic $AUTH" -H 'content-type: application/json' -d '{"input":{}}' >/dev/null 2>&1 || true
+fi
+PATCH_EOF
+
+proot-distro login ubuntu -- bash /root/patch-antigravity.sh
+
+echo -e "  ${TICK} ${GREEN}Antigravity plugin patched & models refreshed!${NC}\n"
